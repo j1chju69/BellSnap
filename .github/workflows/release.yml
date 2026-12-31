@@ -1,0 +1,43 @@
+# v로 시작하는 태그(예: v0.1.1)를 올리거나 수동 실행하면 Windows용 실행 파일을 빌드해 릴리스에 붙인다.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust 준비
+        run: rustup update stable --no-self-update && rustup default stable
+
+      - name: 빌드
+        run: cargo build --release --locked
+
+      - name: 압축 파일 만들기
+        shell: pwsh
+        run: |
+          $name = "BellSnap-${{ github.ref_name }}-windows-x64"
+          New-Item -ItemType Directory $name | Out-Null
+          Copy-Item target/release/BellSnap.exe, README.md $name
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+
+      - name: 릴리스 만들기 또는 자산 갱신
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = "BellSnap-${{ github.ref_name }}-windows-x64.zip"
+          gh release view "${{ github.ref_name }}" > $null 2>&1
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "${{ github.ref_name }}" target/release/BellSnap.exe $zip --clobber
+          } else {
+            gh release create "${{ github.ref_name }}" target/release/BellSnap.exe $zip --title "BellSnap ${{ github.ref_name }}" --generate-notes
+          }
